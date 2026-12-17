@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAG bridge-fact explorer</title>
+<meta name="description" content="Interactive demo: where retrieval-augmented generation loses the bridge fact in long multilingual documents (MLRBench Fact Chaining, 7 languages, 0k to 128k tokens).">
+<meta property="og:title" content="RAG bridge-fact explorer">
+<meta property="og:description" content="Interactive demo: where retrieval-augmented generation loses the bridge fact in long multilingual documents (MLRBench Fact Chaining, 7 languages, 0k to 128k tokens).">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%230d9488%22/%3E%3Cpath d=%22M9 11h14M9 16h9M9 21h14%22 stroke=%22white%22 stroke-width=%222.6%22 stroke-linecap=%22round%22/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1220);--pane:light-dark(linear-gradient(135deg,#f0fdfa 0%,#f8fafc 45%,#eff6ff 100%),linear-gradient(135deg,#0b1a1c 0%,#0b1220 50%,#0d1526 100%));--card:light-dark(#ffffff,#111a2b);--ink:light-dark(#0f172a,#e5e9f2);--soft:light-dark(#64748b,#94a3b8);--line:light-dark(#e2e8f0,#1f2a3d);--teal:light-dark(#0d9488,#2dd4bf);--teal-ink:light-dark(#0f766e,#5eead4);--teal-bg:light-dark(#ccfbf1,#0f3b38);--chunk:light-dark(#e6f6f4,#12302f);--ok:light-dark(#15803d,#4ade80);--ok-bg:light-dark(#dcfce7,#12351f);--warn:light-dark(#a16207,#facc15);--warn-bg:light-dark(#fef9c3,#3a3110);--bad:light-dark(#dc2626,#f87171);--bad-bg:light-dark(#fee2e2,#3d1616)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 Inter,system-ui,"Segoe UI",Roboto,"Noto Sans","Noto Sans Devanagari","Noto Sans Arabic","Noto Sans SC",sans-serif;overflow-x:clip}
+h1,h2,h3{margin:0;font-weight:600;line-height:1.25}
+button,select,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 1px 2px rgba(15,23,42,.04),0 4px 14px rgba(15,23,42,.04)}
+.lbl{font-size:13px;font-weight:500;color:var(--soft)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+
+<style>
+.app{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);height:100%}
+.left{display:flex;flex-direction:column;gap:12px;padding:20px 22px;border-right:1px solid var(--line);height:100%;min-height:0}
+.right{background:var(--pane);overflow-y:auto;padding:20px 22px;display:flex;flex-direction:column;gap:16px}
+@media(max-width:1000px){.app{grid-template-columns:minmax(0,1fr);height:auto}.left{height:auto;border-right:0;border-bottom:1px solid var(--line)}.right{overflow:visible}#doc{height:65vh!important;flex:none!important}}
+.brand{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand h1{font-size:20px;color:var(--teal-ink);font-weight:700}
+.brand span{font-size:13px;color:var(--soft)}
+.qbox{padding:12px 14px;display:grid;grid-template-columns:5.5em minmax(0,1fr);gap:6px 12px;font-size:14px}
+.qbox dt{font-size:13px;font-weight:500;color:var(--soft);padding-top:1px}
+.qbox dd{margin:0}
+.qbox .psg{max-height:112px;overflow-y:auto;line-height:1.6;padding-right:4px}
+.qbox .q{font-weight:600}
+.qbox .m{grid-column:1/-1;font-size:12.5px;color:var(--soft);display:flex;flex-wrap:wrap;gap:2px 14px;border-top:1px solid var(--line);padding-top:6px}
+sup.fn{font-size:10px;font-weight:500;color:var(--soft);margin-inline-start:1px}
+.docwrap{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 18px;overflow:hidden;padding:0}
+#doc{overflow-y:auto;padding:14px 16px;font-size:14.5px;line-height:1.75;white-space:normal;overflow-wrap:anywhere;height:100%}
+#mini{position:relative;background:light-dark(#f8fafc,#0e1626);border-left:1px solid var(--line);cursor:pointer}
+#mini b{position:absolute;left:3px;right:3px;height:3px;border-radius:2px}
+#mini .r{background:var(--teal);opacity:.45;left:9px}
+#mini .f{background:var(--soft);height:2px;right:10px;opacity:.5}
+#mini .g{height:7px;left:1px;right:1px}
+#mini .v{position:absolute;left:0;right:0;border:2px solid var(--soft);border-radius:3px;pointer-events:none;opacity:.6}
+.sf{font-weight:600}
+.rt{background:var(--chunk)}
+.gf{border-radius:4px;padding:1px 3px;font-weight:600;box-shadow:inset 0 0 0 1.5px var(--ink)}
+.gf.ok{background:var(--ok-bg);color:var(--ok);box-shadow:inset 0 0 0 1.5px var(--ok)}
+.gf.warn{background:var(--warn-bg);color:var(--warn);box-shadow:inset 0 0 0 1.5px var(--warn)}
+.gf.bad{background:var(--bad-bg);color:var(--bad);box-shadow:inset 0 0 0 1.5px var(--bad)}
+.tag{font:600 11px/1 Inter,sans-serif;margin-inline-end:5px;padding:2px 5px;border-radius:4px;background:var(--ink);color:var(--bg);vertical-align:1px}
+.ok .tag{background:var(--ok);color:#fff}.warn .tag{background:var(--warn);color:#fff}.bad .tag{background:var(--bad);color:#fff}
+.flash{animation:fl 1.2s ease 2}@keyframes fl{50%{box-shadow:0 0 0 5px var(--teal-bg)}}
+.key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--soft)}
+.key i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:5px}
+#status{font-size:12.5px;color:var(--soft)}
+</style>
+<div class="app" id="pageMain">
+  <section class="left" aria-label="Document">
+    <div class="brand"><h1>Multilingual long-context RAG</h1><span>MLRBench · Fact Chaining (bAbI QA3)</span></div>
+    <dl class="card qbox" style="margin:0">
+      <dt>Passage</dt><dd class="psg" id="passage">Loading…</dd>
+      <dt>Question</dt><dd class="q" id="question"></dd>
+      <dt>Answer</dt><dd id="answer"></dd>
+      <div class="m" id="qmeta"></div>
+    </dl>
+    <div class="card docwrap"><div id="doc" tabindex="0" aria-label="Document text"></div><div id="mini" aria-hidden="true" title="Position map: click to jump"></div></div>
+    <div class="key">
+      <span><i style="background:var(--chunk)"></i>retrieved chunk</span>
+      <span><i style="background:var(--ok-bg);box-shadow:inset 0 0 0 1.5px var(--ok)"></i>supporting fact, retrieved in order</span>
+      <span><i style="background:var(--warn-bg);box-shadow:inset 0 0 0 1.5px var(--warn)"></i>retrieved, out of order</span>
+      <span><i style="background:var(--bad-bg);box-shadow:inset 0 0 0 1.5px var(--bad)"></i>not retrieved</span>
+      <span><b>bold</b><sup class="fn">[n]</sup> story fact n</span>
+    </div>
+    <div id="status"></div>
+  </section>
+
+<style>
+.nav{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.tabs{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.tabs a{padding:8px 14px;font-size:14px;font-weight:500;color:var(--soft);text-decoration:none;min-height:40px;display:flex;align-items:center}
+.tabs a[aria-current=page]{background:var(--teal);color:#fff}
+.btn2{border:1px solid var(--line);background:var(--card);border-radius:10px;min-height:40px;padding:0 14px;font-size:14px;font-weight:500}
+.settings{padding:14px 16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px 16px}
+.settings h2,.box h2{font-size:15px;grid-column:1/-1}
+.fld{display:flex;flex-direction:column;gap:4px}
+select{min-height:42px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:6px 10px;font-size:15px}
+.seg{display:flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.seg button{flex:1;border:0;background:none;padding:0 8px;min-height:42px;font-size:13.5px;font-weight:500;border-right:1px solid var(--line);white-space:nowrap}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed=true]{background:var(--teal);color:#fff}
+.wide{grid-column:1/-1}
+.row{display:flex;gap:10px;align-items:end;flex-wrap:wrap}
+.kbox{display:flex;align-items:center;gap:8px;min-height:42px}
+.kbox input{flex:1;accent-color:#0d9488}
+.kbox output{font-weight:600;min-width:2em;text-align:end}
+#retrieveBtn{background:var(--teal);color:#fff;border:0;border-radius:10px;min-height:42px;padding:0 22px;font-weight:600;font-size:15px}
+#retrieveBtn.stale{box-shadow:0 0 0 3px var(--teal-bg)}
+</style>
+  <section class="right" aria-label="Retrieval">
+    <div class="nav">
+      <div class="tabs"><a href="#retrieval" aria-current="page">Retrieval</a><a href="#analysis">Analysis</a></div>
+      <button class="btn2" id="tourBtn" type="button">Guided tour</button>
+    </div>
+    <div class="card settings" id="settings">
+      <h2>Settings</h2>
+      <label class="fld"><span class="lbl">Language</span><select id="lang"></select></label>
+      <label class="fld"><span class="lbl">Story</span><div class="row" style="flex-wrap:nowrap"><select id="item" style="flex:1"></select><button class="btn2" id="shuffleBtn" type="button">Random</button></div></label>
+      <div class="fld wide"><span class="lbl">Context length (Llama-3.1 tokens)</span><div class="seg" id="lenSeg" role="group" aria-label="Context length"></div></div>
+      <label class="fld"><span class="lbl">Retriever</span><select id="method"></select></label>
+      <label class="fld"><span class="lbl">Chunking</span><select id="view"></select></label>
+      <div class="fld"><span class="lbl">Query</span><div class="seg" id="modeSeg" role="group" aria-label="Query"><button type="button" data-v="q" aria-pressed="true">Question</button><button type="button" data-v="o" aria-pressed="false" title="Oracle first hop: the query is supporting fact 1">SF1 (oracle)</button></div></div>
+      <div class="fld"><span class="lbl">Top-k</span><div class="kbox"><input id="k" type="range" min="1" max="50" value="10" aria-label="Top-k"><output id="kOut">10</output></div></div>
+      <div class="wide"><button id="retrieveBtn" type="button">Retrieve</button></div>
+    </div>
+
+<style>
+.box{padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.box .sub{font-size:13px;color:var(--soft);margin-top:-4px}
+.list{list-style:none;margin:0;padding:0;max-height:440px;overflow-y:auto;border-top:1px solid var(--line)}
+#topk li{display:grid;grid-template-columns:2.4em minmax(0,1fr);gap:2px 10px;padding:9px 2px;border-bottom:1px solid var(--line);cursor:pointer}
+#topk li:hover{background:light-dark(#f8fafc,#0e1626)}
+#topk .rk{font-weight:700;color:var(--teal-ink)}
+#topk .tx{font-size:13.5px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#topk li.open .tx{-webkit-line-clamp:unset}
+#topk .sc{font-size:12px;color:var(--soft)}
+.pills{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:2px}
+.pill{font-size:11.5px;font-weight:600;border-radius:999px;padding:1px 8px;border:1px solid var(--line);color:var(--soft)}
+.pill.ok{background:var(--ok);border-color:var(--ok);color:#fff}.pill.warn{background:var(--warn);border-color:var(--warn);color:#fff}
+#facts li{display:grid;grid-template-columns:2.4em minmax(0,1fr) auto;gap:8px;align-items:baseline;padding:7px 8px;border-bottom:1px solid var(--line);font-size:14px;border-left:4px solid transparent;cursor:pointer}
+#facts li .n{color:var(--soft);font-size:12.5px;font-variant-numeric:tabular-nums}
+#facts li .r{font-size:12px;color:var(--soft);white-space:nowrap}
+#facts li.sp{font-weight:600}
+#facts li.ok{background:var(--ok-bg);border-left-color:var(--ok)}#facts li.ok .r{color:var(--ok);font-weight:600}
+#facts li.warn{background:var(--warn-bg);border-left-color:var(--warn)}#facts li.warn .r{color:var(--warn);font-weight:600}
+#facts li.bad{background:var(--bad-bg);border-left-color:var(--bad)}#facts li.bad .r{color:var(--bad);font-weight:600}
+#facts li.got{border-left-color:var(--teal)}
+.hint{font-size:13px;color:var(--soft)}
+</style>
+    <div class="card box">
+      <h2 id="topkH">Top-k retrieved chunks</h2>
+      <div class="sub" id="topkSub">Run retrieval to list the chunks.</div>
+      <ol class="list" id="topk" aria-labelledby="topkH"></ol>
+    </div>
+    <div class="card box">
+      <h2 id="factsH">Story facts in chronological order</h2>
+      <div class="sub" id="factsSub"></div>
+      <ol class="list" id="facts" aria-labelledby="factsH" style="max-height:520px"></ol>
+    </div>
+  </section>
+</div>
+
+<style>
+#pageAnalysis{display:none;min-height:100%;background:var(--pane);padding:20px max(22px,4vw) 40px}
+#pageAnalysis .inner{max-width:1280px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+.figs{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:22px}
+@media(max-width:1000px){.figs{grid-template-columns:minmax(0,1fr)}}
+figure{margin:0;padding:14px 16px}
+figcaption{font-size:13.5px;color:var(--ink);margin-top:10px;line-height:1.5}
+figcaption b{font-weight:600}
+#scatter{width:100%;height:420px;display:block}
+#scatter text{font:12px Inter,sans-serif;fill:var(--soft)}
+.heat{width:100%;border-collapse:separate;border-spacing:3px;font-size:13.5px}
+.heat th{font-weight:500;color:var(--soft);font-size:12.5px;padding:2px 4px}
+.heat td{text-align:center;border-radius:6px;height:38px;cursor:pointer;font-weight:600;font-variant-numeric:tabular-nums}
+.heat td.cur{box-shadow:inset 0 0 0 2.5px var(--ink)}
+.setline{font-size:14px;color:var(--soft)}
+.setline b{color:var(--ink);font-weight:600}
+</style>
+<div id="pageAnalysis">
+  <div class="inner">
+    <div class="nav">
+      <div class="tabs"><a href="#retrieval">Retrieval</a><a href="#analysis" aria-current="page">Analysis</a></div>
+      <div class="setline" id="setline"></div>
+    </div>
+    <div class="figs">
+      <figure class="card">
+        <svg id="scatter" role="img" aria-label="Scatter plot of chunk similarity to the question against similarity to supporting fact 1"></svg>
+        <figcaption id="cap1"></figcaption>
+      </figure>
+      <figure class="card">
+        <div class="seg" id="heatSeg" role="group" aria-label="Measure" style="margin-bottom:10px;max-width:420px"><button type="button" data-v="bridge" aria-pressed="true">Bridge fact in top-k</button><button type="button" data-v="all" aria-pressed="false">All 3 facts in top-k</button></div>
+        <div style="overflow-x:auto"><table class="heat" id="heat"></table></div>
+        <figcaption id="cap2"></figcaption>
+      </figure>
+    </div>
+    <p class="hint" id="foot"></p>
+  </div>
+</div>
+
+<style>
+#tour{position:fixed;z-index:20;max-width:min(380px,calc(100vw - 32px));background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:0 16px 40px rgba(15,23,42,.18);display:none}
+#tour h3{font-size:16px;margin-bottom:6px;color:var(--teal-ink)}
+#tour p{margin:0 0 12px;font-size:14px}
+#tour .nv{display:flex;gap:8px;align-items:center;justify-content:space-between}
+#tour .nv span{font-size:12.5px;color:var(--soft)}
+#tour .nv button{border:1px solid var(--line);background:var(--card);border-radius:8px;min-height:36px;padding:0 12px;font-weight:500;font-size:14px}
+#tourNext{background:var(--teal)!important;color:#fff;border-color:var(--teal)!important}
+.spot{box-shadow:0 0 0 3px var(--teal)!important}
+</style>
+<div id="tour" role="dialog" aria-live="polite" aria-labelledby="tourT">
+  <h3 id="tourT"></h3><p id="tourP"></p>
+  <div class="nv"><span id="tourN"></span><div style="display:flex;gap:6px"><button id="tourEnd" type="button">Close</button><button id="tourPrev" type="button">Back</button><button id="tourNext" type="button">Next</button></div></div>
+</div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LANG_NAMES = {en:'English', de:'German', es:'Spanish', zh:'Chinese', vi:'Vietnamese', hi:'Hindi', ar:'Arabic'};
+const VIEW_NAMES = {window:'128-token windows', window256:'256-token windows', window512:'512-token windows', sentence:'Sentences', block:'Paragraphs'};
+const METHOD_NAMES = {length_only:'Length baseline (shortest first)', bm25:'BM25', mpnet:'mMPNet', me5b:'mE5-base', me5l:'mE5-large', bgem3:'BGE-M3', qwen3:'Qwen3-Embedding-0.6B', 'bgem3>jina':'BGE-M3 + Jina reranker v2', 'bgem3>bge_rr':'BGE-M3 + bge-reranker-v2-m3'};
+const ORACLE_OF = new Proxy({}, {get: (_, m) => META && META.methods.includes('oracle_grab@' + m) ? 'oracle_grab@' + m : undefined});   // own encoder if computed, else BGE-M3
+const ENC_NAME = {'oracle_grab@mpnet':'mMPNet', 'oracle_grab@bgem3':'BGE-M3', 'oracle_grab@qwen3':'Qwen3-Embedding-0.6B'};
+const ROLES = ['grab', 'bridge', 'anchor'];
+const SF = {grab:'SF1', bridge:'SF2', anchor:'SF3'};
+const SF_LONG = {grab:'supporting fact 1 (object pick-up)', bridge:'supporting fact 2 (bridge; holds the answer)', anchor:'supporting fact 3 (move to the queried location)'};
+const RTL = new Set(['ar']);
+const S = {lang:'en', len:'8k', item:null, method:'bgem3', mode:'q', view:'window', k:10, heat:'bridge', applied:null};
+let META = null, CUR = null; const LANGS = {}, RUNS = {}, SUMIDX = new Map();
+
+// ---------------- data ----------------
+async function getJSON(url, label) {
+  const r = await fetch(url); if (!r.ok) throw new Error(url + ' ' + r.status);
+  const rd = r.body.getReader(), parts = []; let got = 0;
+  for (;;) { const {done, value} = await rd.read(); if (done) break; parts.push(value); got += value.length;
+    if (label) $('status').textContent = `Loading ${label}: ${(got / 1e6).toFixed(1)} MB`; }
+  const buf = new Uint8Array(got); let o = 0; for (const p of parts) { buf.set(p, o); o += p.length; }
+  return JSON.parse(new TextDecoder().decode(buf));
+}
+const lang = async L => LANGS[L] ??= await getJSON(`data/lang_${L}.json`, LANG_NAMES[L] + ' texts');
+const run = async (id, L, n) => RUNS[`${id}_${L}_${n}`] ??= await getJSON(`data/runs/${id}_${L}_${n}.json`, 'scores');
+function f32(b64) { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new Float32Array(u.buffer); }
+function contextText(LD, id, n) { const it = LD.items[id], b = LD.contexts[id][n]; return b ? b.map(x => typeof x === 'number' ? it.facts[x] : LD.pool[x]).join('\n\n') : it.facts.join(' '); }
+const scoreKey = (A = S) => A.mode === 'o' ? (ORACLE_OF[A.method] || 'oracle_grab@bgem3') : A.method;
+const AP = () => S.applied || S;
+const rankOrder = sc => { const idx = Array.from(sc, (_, i) => i); idx.sort((a, b) => sc[b] - sc[a] || a - b); return idx; };
+const goldIndex = it => { const m = {}; for (const r of ROLES) m[it.gold[r]] = r; return m; };
+
+// ---------------- controls ----------------
+function fillControls() {
+  $('lang').innerHTML = META.langs.map(L => `<option value="${L}">${esc(LANG_NAMES[L] || L)}</option>`).join('');
+  $('lenSeg').innerHTML = META.lengths.map(n => `<button type="button" data-v="${n}" aria-pressed="false">${n === '0k' ? 'Facts only' : n}</button>`).join('');
+  $('item').innerHTML = META.ids.map((id, i) => `<option value="${id}" title="MLRBench id ${id}">Story ${i + 1}</option>`).join('');
+  $('method').innerHTML = META.methods.filter(m => !m.startsWith('oracle_')).map(m => `<option value="${m}">${esc(METHOD_NAMES[m] || m)}</option>`).join('');
+  $('view').innerHTML = META.views.map(v => `<option value="${v}">${esc(VIEW_NAMES[v] || v)}</option>`).join('');
+}
+function syncControls() {
+  $('lang').value = S.lang; $('item').value = S.item; $('method').value = S.method; $('view').value = S.view;
+  $('k').value = S.k; $('kOut').textContent = S.k;
+  for (const b of $('lenSeg').children) b.setAttribute('aria-pressed', b.dataset.v === S.len);
+  for (const b of $('modeSeg').children) b.setAttribute('aria-pressed', b.dataset.v === S.mode);
+  for (const b of $('heatSeg').children) b.setAttribute('aria-pressed', b.dataset.v === S.heat);
+  const a = S.applied; $('retrieveBtn').classList.toggle('stale', !a || a.method !== S.method || a.mode !== S.mode || a.view !== S.view);
+}
+
+// ---------------- load + retrieve ----------------
+async function loadDoc() {
+  const LD = await lang(S.lang), id = String(S.item), R = await run(id, S.lang, S.len), ctx = contextText(LD, id, S.len);
+  if (ctx.length !== R.n_chars) console.warn('context length mismatch', ctx.length, R.n_chars);
+  CUR = {LD, R, ctx, it: LD.items[id], id}; $('status').textContent = '';
+  const it = CUR.it, rtl = RTL.has(S.lang) ? 'rtl' : 'ltr';
+  $('question').textContent = it.question; $('answer').textContent = it.answer;
+  for (const k of ['question', 'answer', 'passage', 'doc']) $(k).dir = rtl;
+  const gi = goldIndex(it);
+  $('passage').innerHTML = it.facts.map((f, i) => (gi[i] ? `<b>${esc(f)}</b><sup class="fn" style="color:var(--teal-ink);font-weight:700">[${i + 1}] ${SF[gi[i]]}</sup>` : `${esc(f)}<sup class="fn">[${i + 1}]</sup>`)).join(' ');
+  $('qmeta').innerHTML = `<span>${esc(LANG_NAMES[S.lang])}</span><span>${it.facts.length} facts</span><span>Below: the passage dispersed in ${S.len === '0k' ? 'no distractors' : esc(S.len) + ' tokens of distractors'}</span>`;
+  const keep = S.applied; S.applied = null;
+  if (keep) applyRetrieval(); else renderAll();
+}
+function applyRetrieval() {
+  const v = CUR.R.views[S.view], key = scoreKey(S);
+  CUR.view = v; CUR.scores = CUR.order = null;
+  if (v && v.scores[key]) { CUR.scores = f32(v.scores[key]); CUR.order = rankOrder(CUR.scores); }
+  S.applied = {method: S.method, mode: S.mode, view: S.view}; renderAll();
+}
+const unitSpans = () => { const sp = CUR.view.spans, o = []; for (let i = 0; i < sp.length; i += 2) o.push([sp[i], sp[i + 1]]); return o; };
+
+// Every story fact: best rank of a top-ranked unit that fully contains it.
+// Supporting facts: ok (retrieved, ranks follow story order), warn (retrieved, out of story order), bad (not in top-k).
+function status() {
+  if (!(S.applied && CUR && CUR.order)) return null;
+  const spans = unitSpans(), rankOf = new Int32Array(spans.length); CUR.order.forEach((u, r) => rankOf[u] = r + 1);
+  const fs = CUR.R.fact_spans, gi = goldIndex(CUR.it), fact = {};
+  for (const [fi, a, b] of fs) { let best = Infinity; spans.forEach(([s, e], u) => { if (s <= a && b <= e && rankOf[u] < best) best = rankOf[u]; }); fact[fi] = {rank: best, hit: best <= S.k, span: [a, b]}; }
+  const sup = {}; for (const r of ROLES) sup[r] = {...fact[CUR.it.gold[r]]};
+  // longest chain of retrieved supporting facts whose ranks do not decrease in story order
+  const got = ROLES.filter(r => sup[r].hit);
+  let bestSet = [];
+  for (let m = (1 << got.length) - 1; m > 0; m--) { const sel = got.filter((_, i) => m >> i & 1);
+    if (sel.every((r, i) => i === 0 || sup[sel[i - 1]].rank <= sup[r].rank) && sel.length > bestSet.length) bestSet = sel; }
+  for (const r of ROLES) sup[r].cls = !sup[r].hit ? 'bad' : bestSet.includes(r) ? 'ok' : 'warn';
+  return {spans, rankOf, fact, sup, gi};
+}
+
+// ---------------- document ----------------
+function renderDoc(st) {
+  const ctx = CUR.ctx, gi = goldIndex(CUR.it), marks = CUR.R.fact_spans.map(([fi, a, b]) => ({a, b, role: gi[fi], fi})).sort((x, y) => x.a - y.a);
+  let retr = []; const anchors = new Map();
+  if (st) { const top = CUR.order.slice(0, S.k); top.forEach(u => { const p = st.spans[u][0]; if (!anchors.has(p)) anchors.set(p, u); });
+    const iv = top.map(u => st.spans[u]).sort((x, y) => x[0] - y[0]);
+    for (const [s, e] of iv) { const l = retr[retr.length - 1]; if (l && s <= l[1]) l[1] = Math.max(l[1], e); else retr.push([s, e]); } }
+  const pts = new Set([0, ctx.length]); for (const m of marks) { pts.add(m.a); pts.add(m.b); } for (const [s, e] of retr) { pts.add(s); pts.add(e); } for (const p of anchors.keys()) pts.add(p);
+  const P = [...pts].sort((x, y) => x - y); let html = '', ri = 0, mi = 0;
+  for (let i = 0; i + 1 < P.length; i++) {
+    const a = P[i], b = P[i + 1]; if (a === b) continue;
+    while (mi < marks.length && marks[mi].b <= a) mi++;
+    const m = mi < marks.length && marks[mi].a <= a ? marks[mi] : null;
+    while (ri < retr.length && retr[ri][1] <= a) ri++; const r = ri < retr.length && retr[ri][0] <= a;
+    let t = esc(ctx.slice(a, b));
+    if (m && m.role) { const first = a === m.a, cls = st ? ' ' + st.sup[m.role].cls : '';
+      t = `<mark class="gf${cls}"${first ? ` id="g-${m.role}"` : ''} style="color:inherit">${first ? `<span class="tag">${SF[m.role]}</span>` : ''}${t}</mark>`;
+      if (cls) t = t.replace(' style="color:inherit"', ''); }
+    else if (m) t = `<span class="sf"${a === m.a ? ` id="f-${m.fi}"` : ''}>${t}</span>`;
+    if (m && b === m.b) t += `<sup class="fn">[${m.fi + 1}]</sup>`;
+    if (r) t = `<span class="rt">${t}</span>`;
+    if (anchors.has(a)) t = `<i id="u-${anchors.get(a)}"></i>` + t;
+    html += t;
+  }
+  $('doc').innerHTML = html;
+  const L = ctx.length || 1, mini = [];
+  for (const mk of marks) if (!mk.role) mini.push(`<b class="f" style="top:${(100 * mk.a / L).toFixed(2)}%"></b>`);
+  for (const [s] of retr) mini.push(`<b class="r" style="top:${(100 * s / L).toFixed(2)}%"></b>`);
+  for (const mk of marks) if (mk.role) { const c = st ? st.sup[mk.role].cls : null, col = c ? `var(--${c})` : 'var(--ink)';
+    mini.push(`<b class="g" style="top:calc(${(100 * mk.a / L).toFixed(2)}% - 3px);background:${col}" title="${SF[mk.role]}"></b>`); }
+  mini.push('<div class="v" id="miniV"></div>'); $('mini').innerHTML = mini.join(''); syncMini();
+}
+function syncMini() { const d = $('doc'), v = $('miniV'); if (!v) return; const h = d.scrollHeight || 1; v.style.top = (100 * d.scrollTop / h) + '%'; v.style.height = Math.max(2, 100 * d.clientHeight / h) + '%'; }
+function scrollDocTo(el) { if (!el) return; const d = $('doc'); d.scrollTo({top: el.offsetTop - d.clientHeight / 3, behavior: 'smooth'}); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+
+// ---------------- right column ----------------
+function renderTopk(st) {
+  if (!st) { $('topk').innerHTML = ''; $('topkSub').textContent = S.applied && CUR && !CUR.order ? 'This retriever was not computed for the selected chunking.' : 'Run retrieval to list the chunks.'; return; }
+  const A = AP(), fs = CUR.R.fact_spans, cut = A.view.startsWith('window'), n = st.spans.length;
+  $('topkSub').textContent = `${A.mode === 'o' ? ENC_NAME[scoreKey(A)] + ', query = supporting fact 1' : (METHOD_NAMES[A.method] || A.method) + ', query = question'} · ${VIEW_NAMES[A.view]} · top ${S.k} of ${n}`;
+  $('topk').innerHTML = CUR.order.slice(0, S.k).map((u, i) => {
+    const [s, e] = st.spans[u], pills = [];
+    for (const r of ROLES) { const [a, b] = st.sup[r].span; if (s <= a && b <= e) pills.push(`<span class="pill ${st.sup[r].cls}">${SF[r]}</span>`); }
+    const other = fs.filter(([fi, a, b]) => !st.gi[fi] && s <= a && b <= e).length;
+    if (other) pills.push(`<span class="pill">${other} other fact${other > 1 ? 's' : ''}</span>`);
+    if (!pills.length) pills.push('<span class="pill">distractor</span>');
+    const t = (cut && s > 0 ? '… ' : '') + esc(CUR.ctx.slice(s, e)) + (cut && e < CUR.ctx.length ? ' …' : '');
+    return `<li data-u="${u}"><div class="rk">${i + 1}</div><div><div class="pills">${pills.join('')}</div><div class="tx" dir="auto">${t}</div><div class="sc">score ${CUR.scores[u].toFixed(3)}</div></div></li>`;
+  }).join('');
+}
+function renderFacts(st) {
+  const it = CUR.it, gi = goldIndex(it);
+  $('factsSub').textContent = st ? 'Supporting facts are coloured: retrieved in story order, retrieved out of order, or not retrieved. Other facts show their rank when retrieved.'
+                                 : `The ${it.facts.length} facts of the story as they occur in the document. SF1–SF3 are the three facts the answer depends on.`;
+  $('facts').innerHTML = it.facts.map((f, i) => {
+    const role = gi[i], x = st ? st.fact[i] : null; let cls = role ? 'sp' : '', right = '';
+    if (st && role) { const c = st.sup[role].cls; cls += ' ' + c; right = c === 'bad' ? `not retrieved (rank ${x.rank})` : `rank ${x.rank}${c === 'warn' ? ', out of order' : ''}`; }
+    else if (st && x.hit) { cls += ' got'; right = `rank ${x.rank}`; }
+    return `<li class="${cls}" data-f="${i}"><span class="n">${i + 1}</span><span dir="auto">${role ? `<span class="tag">${SF[role]}</span>` : ''}${esc(f)}</span><span class="r">${right}</span></li>`;
+  }).join('');
+}
+
+// ---------------- analysis page ----------------
+function drawScatter() {
+  const svg = $('scatter'); if ($('pageAnalysis').style.display !== 'block') return;
+  const W = svg.clientWidth || 640, H = svg.clientHeight || 420, pad = {l: 50, r: 14, t: 14, b: 44};
+  const st = status(); const A = AP();
+  if (!st) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">Run retrieval on the Retrieval page first.</text>`; $('cap1').textContent = ''; return; }
+  const v = CUR.view, oKey = ORACLE_OF[A.method] || 'oracle_grab@bgem3';
+  if (!v.scores[A.method] || !v.scores[oKey]) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">Not available for this setting.</text>`; return; }
+  const X = f32(v.scores[A.method]), Y = f32(v.scores[oKey]), n = X.length;
+  const mm = a => { let lo = Infinity, hi = -Infinity; for (const x of a) if (isFinite(x)) { lo = Math.min(lo, x); hi = Math.max(hi, x); } const p = (hi - lo) * .04 || 1; return [lo - p, hi + p]; };
+  const [x0, x1] = mm(X), [y0, y1] = mm(Y);
+  const sx = x => pad.l + (x - x0) / (x1 - x0) * (W - pad.l - pad.r), sy = y => H - pad.b - (y - y0) / (y1 - y0) * (H - pad.t - pad.b);
+  const fs = CUR.R.fact_spans, hasFact = new Uint8Array(n), roleU = {};
+  st.spans.forEach(([s, e], u) => { for (const [fi, a, b] of fs) if (a < e && b > s) { hasFact[u] = 1; const r = st.gi[fi]; if (r && s <= a && b <= e && (roleU[r] === undefined || st.rankOf[u] < st.rankOf[roleU[r]])) roleU[r] = u; } });
+  let dots = ''; for (let u = 0; u < n; u++) dots += `<circle cx="${sx(X[u]).toFixed(1)}" cy="${sy(Y[u]).toFixed(1)}" r="${hasFact[u] ? 2.8 : 2.1}" fill="${hasFact[u] ? 'var(--soft)' : 'light-dark(#cbd5e1,#334155)'}" opacity="${hasFact[u] ? .85 : .7}"/>`;
+  const ord = A.mode === 'o' ? rankOrder(Y) : rankOrder(X), kth = ord[Math.min(S.k, n) - 1];
+  const cut = A.mode === 'o' ? `<line x1="${pad.l}" x2="${W - pad.r}" y1="${sy(Y[kth])}" y2="${sy(Y[kth])}" stroke="var(--ink)" stroke-dasharray="5 4"/>` : `<line y1="${pad.t}" y2="${H - pad.b}" x1="${sx(X[kth])}" x2="${sx(X[kth])}" stroke="var(--ink)" stroke-dasharray="5 4"/>`;
+  const shape = (r, x, y, c) => r === 'bridge' ? `<path d="${star(x, y, 11, 4.6)}" fill="${c}" stroke="var(--card)" stroke-width="1.5"/>` : r === 'grab' ? `<rect x="${x - 6}" y="${y - 6}" width="12" height="12" fill="${c}" stroke="var(--card)" stroke-width="1.5"/>` : `<path d="M${x},${y - 8} L${x + 7.5},${y + 6} L${x - 7.5},${y + 6} Z" fill="${c}" stroke="var(--card)" stroke-width="1.5"/>`;
+  let gold = ''; const lab = [];
+  for (const r of ROLES) { const u = roleU[r]; if (u === undefined) continue; const x = sx(X[u]), y = sy(Y[u]); gold += shape(r, x, y, `var(--${st.sup[r].cls})`); lab.push({x: x + 12, y: y + 4, t: SF[r]}); }
+  lab.sort((a, b) => a.y - b.y); const placed = []; for (const l of lab) { while (placed.some(p => Math.abs(p.y - l.y) < 15 && Math.abs(p.x - l.x) < 50)) l.y += 15; if (l.x > W - 40) l.x -= 60; placed.push(l); }
+  const lexical = ['bm25', 'length_only', 'bgem3>bge_rr', 'bgem3>jina'].includes(A.method);
+  svg.innerHTML = `<line x1="${pad.l}" x2="${W - pad.r}" y1="${H - pad.b}" y2="${H - pad.b}" stroke="var(--line)"/><line x1="${pad.l}" x2="${pad.l}" y1="${pad.t}" y2="${H - pad.b}" stroke="var(--line)"/>
+    <text x="${(W + pad.l) / 2}" y="${H - 10}" text-anchor="middle">${lexical ? 'score' : 'cosine similarity'} with the question (${esc(METHOD_NAMES[A.method] || A.method)})</text>
+    <text transform="translate(16 ${(H - pad.b + pad.t) / 2}) rotate(-90)" text-anchor="middle">cosine similarity with SF1 (${esc(ENC_NAME[oKey])})</text>`
+    + dots + cut + gold + placed.map(l => `<text x="${l.x}" y="${l.y}" style="fill:var(--ink);font-weight:600">${l.t}</text>`).join('');
+  $('cap1').innerHTML = `<b>Figure 1.</b> Each point is one retrieval unit (${esc(VIEW_NAMES[A.view].toLowerCase())}) of story ${META.ids.indexOf(Number(CUR.id)) + 1}, ${esc(LANG_NAMES[S.lang])}, ${S.len === '0k' ? 'facts only' : esc(S.len) + ' tokens'} (n = ${n}). The horizontal axis is the unit's ${lexical ? 'score' : 'similarity'} with the question; the vertical axis is its similarity with supporting fact 1 (SF1), computed with ${esc(ENC_NAME[oKey])}. The dashed line marks the top-${S.k} cut-off when the query is ${A.mode === 'o' ? 'SF1 (horizontal)' : 'the question (vertical)'}. The square, star and triangle mark the units containing SF1, the bridge fact SF2 and SF3; green: retrieved in story order, yellow: retrieved out of order, red: not retrieved. Darker grey points contain other story facts.`;
+}
+function star(cx, cy, R, r) { let d = ''; for (let i = 0; i < 10; i++) { const a = Math.PI / 5 * i - Math.PI / 2, q = i % 2 ? r : R; d += (i ? 'L' : 'M') + (cx + q * Math.cos(a)).toFixed(1) + ',' + (cy + q * Math.sin(a)).toFixed(1); } return d + 'Z'; }
+const roScatter = new ResizeObserver(() => drawScatter()); roScatter.observe($('scatter'));
+function heatValue(L, n) {
+  const A = AP(), m = scoreKey(A); let ok = 0, tot = 0, rk = null;
+  for (const id of META.ids) { const r = SUMIDX.get([m, A.view, L, id, n].join('|')); if (!r) continue; tot++;
+    const v = S.heat === 'bridge' ? r[1] : Math.max(r[0], r[1], r[2]); rk = v; if (v <= S.k) ok++; }
+  return tot ? [ok, tot, rk] : null;
+}
+function renderHeat() {
+  if (!META) return; const A = AP();
+  $('heat').innerHTML = `<tr><th></th>${META.lengths.map(n => `<th>${n === '0k' ? 'facts only' : n}</th>`).join('')}</tr>` + META.langs.map(L => `<tr><th style="text-align:start">${esc(LANG_NAMES[L])}</th>${META.lengths.map(n => { const v = heatValue(L, n);
+    if (!v) return '<td>–</td>'; const f = v[0] / v[1];
+    return `<td data-l="${L}" data-n="${n}" class="${L === S.lang && n === S.len ? 'cur' : ''}" style="background:color-mix(in srgb,#0d9488 ${Math.round(f * 100)}%,light-dark(#ffffff,#111a2b));color:${f > .5 ? '#fff' : 'var(--ink)'}" title="${v[1] === 1 ? 'rank ' + v[2] : v[0] + ' of ' + v[1] + ' stories'}">${v[1] === 1 ? v[2] : v[0] + '/' + v[1]}</td>`; }).join('')}</tr>`).join('');
+  const who = A.mode === 'o' ? `${ENC_NAME[scoreKey(A)]} with SF1 as the query (oracle first hop)` : `${METHOD_NAMES[A.method] || A.method} with the question as the query`;
+  const nS = META.ids.length;
+  $('cap2').innerHTML = `<b>Figure 2.</b> ${nS === 1 ? `Rank of ${S.heat === 'bridge' ? 'the bridge fact SF2' : 'the lowest-ranked of the three supporting facts'} for the single story available (MLRBench id ${META.ids[0]}); shaded cells are those where` : `Number of stories (out of ${nS}) for which`} ${S.heat === 'bridge' ? 'the bridge fact SF2' : 'all three supporting facts'} ${S.heat === 'bridge' ? 'is' : 'are'} contained in the top-${S.k} retrieved units, by language and context length. Retriever: ${esc(who)}; units: ${esc(VIEW_NAMES[A.view].toLowerCase())}. The outlined cell is the setting shown on the Retrieval page; select a cell to open it there.`;
+  $('setline').innerHTML = `<b>${esc(LANG_NAMES[S.lang])}</b> · <b>${S.len === '0k' ? 'facts only' : esc(S.len)}</b> · story ${META.ids.indexOf(Number(S.item)) + 1} · <b>${esc(METHOD_NAMES[A.method] || A.method)}</b> · ${esc(VIEW_NAMES[A.view])} · k = ${S.k}`;
+}
+
+function renderAll() { syncControls(); const st = status(); renderDoc(st); renderTopk(st); renderFacts(st); renderHeat(); drawScatter(); }
+
+// ---------------- routing ----------------
+function route() { const a = location.hash === '#analysis'; $('pageMain').style.display = a ? 'none' : ''; $('pageAnalysis').style.display = a ? 'block' : 'none'; if (a) { renderHeat(); drawScatter(); } }
+addEventListener('hashchange', route);
+
+// ---------------- events ----------------
+$('lang').onchange = e => { S.lang = e.target.value; loadDoc(); };
+$('lenSeg').onclick = e => { const b = e.target.closest('button'); if (b) { S.len = b.dataset.v; loadDoc(); } };
+$('item').onchange = e => { S.item = Number(e.target.value); loadDoc(); };
+$('shuffleBtn').onclick = () => { const o = META.ids.filter(x => x !== S.item); S.item = o[Math.floor(Math.random() * o.length)]; loadDoc(); };
+$('method').onchange = e => { S.method = e.target.value; syncControls(); };
+$('view').onchange = e => { S.view = e.target.value; syncControls(); };
+$('modeSeg').onclick = e => { const b = e.target.closest('button'); if (b) { S.mode = b.dataset.v; syncControls(); } };
+$('k').oninput = e => { S.k = Number(e.target.value); $('kOut').textContent = S.k; renderAll(); };
+$('retrieveBtn').onclick = () => { if (CUR) applyRetrieval(); };
+$('heatSeg').onclick = e => { const b = e.target.closest('button'); if (b) { S.heat = b.dataset.v; syncControls(); renderHeat(); } };
+$('heat').onclick = e => { const td = e.target.closest('td[data-l]'); if (!td) return; S.lang = td.dataset.l; S.len = td.dataset.n; location.hash = '#retrieval'; loadDoc().then(() => { if (!S.applied) applyRetrieval(); }); };
+$('topk').onclick = e => { const li = e.target.closest('li'); if (!li) return; li.classList.toggle('open'); const el = $('u-' + li.dataset.u), d = $('doc'); if (el) d.scrollTo({top: el.offsetTop - d.clientHeight / 4, behavior: 'smooth'}); };
+$('facts').onclick = e => { const li = e.target.closest('li'); if (!li) return; const i = Number(li.dataset.f), r = goldIndex(CUR.it)[i]; scrollDocTo(r ? $('g-' + r) : $('f-' + i)); };
+$('doc').addEventListener('scroll', syncMini, {passive: true});
+$('mini').onclick = e => { const r = $('mini').getBoundingClientRect(), d = $('doc'); d.scrollTo({top: (e.clientY - r.top) / r.height * d.scrollHeight - d.clientHeight / 2}); };
+
+// ---------------- guided tour (text built from the data on screen) ----------------
+const T = {i: 0};
+const desc = r => { const s = status().sup[r]; return s.cls === 'bad' ? `not retrieved (rank ${s.rank})` : `rank ${s.rank}${s.cls === 'warn' ? ', out of story order' : ''}`; };
+const nUnits = () => status().spans.length;
+T.steps = [
+  {el: 'question', page: 'retrieval', set: {lang: 'en', len: '0k', method: 'bgem3', mode: 'q', view: 'window', k: 10}, retrieve: false, title: 'Task',
+   text: () => `"${CUR.it.question}" The answer (${CUR.it.answer}) requires three supporting facts: SF1, who picked up the object; SF2, where that person was before; SF3, their move to the queried location. Only SF1 and SF3 share words with the question.`},
+  {el: 'facts', title: 'Story facts', text: () => `The ${CUR.it.facts.length} facts of the story in order. SF2, the bridge fact, holds the answer but mentions neither the object nor the location in the question.`},
+  {el: 'doc', set: {len: '8k'}, retrieve: false, title: 'Long context', text: () => `At 8k tokens the story facts are interleaved with distractor paragraphs. The position map on the right edge marks the supporting facts.`},
+  {el: 'topk', set: {}, retrieve: true, title: 'Retrieval with the question', text: () => `BGE-M3, ${VIEW_NAMES[S.view].toLowerCase()}, top ${S.k} of ${nUnits()}. SF1: ${desc('grab')}. SF2: ${desc('bridge')}. SF3: ${desc('anchor')}.`},
+  {el: 'facts', set: {len: '128k'}, retrieve: true, title: 'Longer context', text: () => `At 128k tokens (${nUnits()} units). SF1: ${desc('grab')}. SF2: ${desc('bridge')}. SF3: ${desc('anchor')}.`},
+  {el: 'facts', set: {lang: 'hi'}, retrieve: true, title: 'Another language', text: () => `The same story in Hindi at 128k (${nUnits()} units). SF1: ${desc('grab')}. SF2: ${desc('bridge')}. SF3: ${desc('anchor')}.`},
+  {el: 'modeSeg', set: {mode: 'o'}, retrieve: true, title: 'Query with supporting fact 1', text: () => { const q = SUMIDX.get(['bgem3', S.view, S.lang, Number(CUR.id), S.len].join('|')); return `Using SF1 itself as the query, as a perfect first hop would. SF2: ${desc('bridge')}${q ? `; with the question as the query it was at rank ${q[1]}` : ''}.`; }},
+  {el: 'scatter', page: 'analysis', set: {mode: 'q'}, retrieve: true, title: 'Figure 1', text: () => `Similarity with the question against similarity with SF1. Ranked by the question, the bridge fact (star) is ${desc('bridge')}. Its height shows how close it is to SF1.`},
+  {el: 'heat', page: 'analysis', title: 'Figure 2', text: () => `Whether the bridge fact is in the top-${S.k}, ${META.ids.length === 1 ? 'for this story' : 'over the ' + META.ids.length + ' stories'}, by language and length. Switch the query on the Retrieval page to compare.`},
+];
+async function goStep(i) {
+  T.i = i; const s = T.steps[i];
+  location.hash = s.page === 'analysis' ? '#analysis' : '#retrieval'; route();
+  if (s.set && Object.keys(s.set).length) { const dc = ['lang', 'len', 'item'].some(k => k in s.set && s.set[k] !== S[k]); Object.assign(S, s.set); syncControls(); if (dc || !CUR) await loadDoc(); }
+  if (s.retrieve) applyRetrieval(); else if (s.retrieve === false) { S.applied = null; renderAll(); }
+  document.querySelectorAll('.spot').forEach(e => e.classList.remove('spot'));
+  const tgt = $(s.el), box = tgt.closest('.card') || tgt; box.classList.add('spot');
+  $('tourT').textContent = s.title; $('tourP').textContent = s.text(); $('tourN').textContent = `${i + 1} / ${T.steps.length}`;
+  $('tourPrev').disabled = i === 0; $('tourNext').textContent = i === T.steps.length - 1 ? 'Finish' : 'Next';
+  const tb = $('tour'); tb.style.display = 'block'; box.scrollIntoView({block: 'nearest', behavior: 'smooth'});
+  const place = () => { const r = box.getBoundingClientRect(), w = tb.offsetWidth, hh = tb.offsetHeight;
+    let top = Math.min(Math.max(8, r.top + 12), innerHeight - hh - 8), left = r.right + 12;
+    if (left + w > innerWidth - 8) left = r.left - w - 12;
+    if (left < 8) { left = Math.min(Math.max(8, r.left), innerWidth - w - 8); top = r.bottom + 12 > innerHeight - hh - 8 ? Math.max(8, r.top - hh - 12) : r.bottom + 12; }
+    tb.style.top = top + 'px'; tb.style.left = left + 'px'; };
+  place(); setTimeout(place, 400);
+}
+function endTour() { $('tour').style.display = 'none'; document.querySelectorAll('.spot').forEach(e => e.classList.remove('spot')); }
+$('tourBtn').onclick = () => { S.item = META.ids.includes(203) ? 203 : META.ids[0]; goStep(0); };
+$('tourNext').onclick = () => T.i < T.steps.length - 1 ? goStep(T.i + 1) : endTour();
+$('tourPrev').onclick = () => T.i > 0 && goStep(T.i - 1);
+$('tourEnd').onclick = endTour;
+addEventListener('keydown', e => { if ($('tour').style.display !== 'block') return; if (e.key === 'Escape') endTour(); if (e.key === 'ArrowRight') $('tourNext').click(); if (e.key === 'ArrowLeft') $('tourPrev').click(); });
+
+// ---------------- boot ----------------
+(async () => {
+  try {
+    META = await getJSON('data/meta.json', 'index');
+    const c = META.summary.columns, ix = k => c.indexOf(k);
+    for (const r of META.summary.rows) SUMIDX.set([r[ix('method')], r[ix('view')], r[ix('lang')], r[ix('id')], r[ix('length')]].join('|'), [r[ix('rank_grab')], r[ix('rank_bridge')], r[ix('rank_anchor')], r[ix('n_units')]]);
+    if (META.mock) $('status').textContent = 'Mock data: scores come from a stand-in model, not the real retrievers.';
+    $('foot').textContent = `Contexts are built to an exact Llama-3.1 token budget (MLRBench exact mode). Retrieval scores were computed offline for ${META.ids.length === 1 ? 'one story (id ' + META.ids[0] + ')' : META.ids.length + ' stories'} in 7 languages; units: ${META.views.map(v => VIEW_NAMES[v] || v).join(', ').toLowerCase()}.`;
+    if (META.ids.length < 2) { $('shuffleBtn').disabled = true; $('shuffleBtn').title = 'Only one story has been computed'; }
+    S.item = META.ids.includes(203) ? 203 : META.ids[0];
+    fillControls(); syncControls(); route(); await loadDoc(); applyRetrieval();
+    if (META.mock) $('status').textContent = 'Mock data: scores come from a stand-in model, not the real retrievers.';
+  } catch (err) { $('passage').textContent = 'Could not load the data.'; $('status').textContent = String(err); }
+})();
+}
+</script>
+</body>
+</html>
